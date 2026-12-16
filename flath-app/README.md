@@ -8,6 +8,13 @@ Built with Next.js 16 (App Router), Supabase, and Tailwind CSS. Deployed on Verc
 
 ## Changelog
 
+### Phase 4 — Duel, packs, and heat (2026-12)
+
+- Duel claim rounds show a 10-second countdown after the first claim; an unanswered player is automatically recorded as “No Idea”.
+- Heat is now a running per-word score instead of an average of recent button actions: Show more `+5`, Show less `-5`, favourite `+30`, and archive `-30`. Existing scores are preserved; updates use the RLS-scoped `adjust_word_heat` RPC in `sql/add_word_heat_rpc.sql`.
+- Generated theme packs remain available, but pack-type labels such as “Theme Pack”, “Smart”, and “Static” are no longer shown. Practice selection describes ranking simply as “priority”.
+- The revealed flashcard’s bottom controls use a narrow-screen layout that keeps the favourite and archive buttons evenly inset.
+
 ### Phase 3.7 — Inline action feedback (2026-06-30)
 
 - **Progress page header**: replaced `← Back` text link with the standard white-bordered Dashboard button consistent with vault and packs pages.
