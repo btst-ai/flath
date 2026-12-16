@@ -21,7 +21,7 @@ flath/
 ## Features
 
 - **Vault** — browse, add, edit, and archive your personal Greek word library. Accent-insensitive search. CSV bulk import (desktop). Scrollable on mobile. Optional "exclude successful" filter mirrors the practice setup.
-- **Practice** — adaptive sessions with two tracks: recognition (Greek → French) and production (French → Greek). Mixed mode uses a dynamic modality randomizer: baseline 70% Production bias, continuously adjusted by the delta between recent Production and Recognition failures over the last 14 days, so whichever track is currently weaker gets more cards. Exclude successful words (>75% in last 7 days) and/or words reviewed today. Per-state progress (Known / Not seen / Retry) plus an iteration counter for recycled passes. A 5-second retention intercept blocks input on missed cards so the correct answer registers. Hard-won wins (first-attempt correct on historically tough words) get a 🎉 marker on the session recap.
+- **Practice** — adaptive sessions with two tracks: recognition (Greek → French) and production (French → Greek). Mixed mode uses a dynamic modality randomizer: baseline 70% Production bias, continuously adjusted by the delta between recent Production and Recognition failures over the last 14 days, so whichever track is currently weaker gets more cards. Optional session-start filters exclude words with >75% all-time average success across production/recognition and/or words reviewed in the last 24 hours. **Mistake review** offers Recent, Medium, and Old sets, with weighted 10/25/50-word sessions for older mistakes. Per-state progress (Known / Not seen / Retry) plus an iteration counter for recycled passes. A 5-second retention intercept blocks input on missed cards so the correct answer registers. Hard-won wins (first-attempt correct on historically tough words) get a 🎉 marker on the session recap.
 - **Word Packs** — manual or smart (filter-based) packs. Scope a practice session to a pack.
 - **Duel** — real-time multiplayer vocabulary battle. Two players race through shared words. Desktop only.
 - **Progress** — dashboard streak metric (with one-day grace), "This week" header with distinct-words and words-added counters (zero-activity state shows "Let's get started"), and a `/progress` page with a 30-day activity line chart (per-day hover tooltip, `"D Mon"` date labels), struggling/forgetting word lists with inline 👍/👎 quick-review buttons (records a real `rec` attempt on tap), production vs recognition weighted averages, theme breakdown pie (top-6 + "Others"), words-added stacked bar (top-6 + "Others", per-day hover tooltip), and duel W/L/T summary.
@@ -104,12 +104,13 @@ Key tables: `words_dim`, `user_word_settings`, `attempts_history`, `word_packs`,
 
 ### Pending migrations
 
-Two migration files need to be run in the Supabase SQL editor before some Phase 2 features are fully enforced:
+Apply the SQL migrations below as needed before using the features they enable:
 
 | File | What it does | Run order |
 |------|-------------|-----------|
 | [`flath-app/sql/phase2_pos.sql`](flath-app/sql/phase2_pos.sql) | Backfills invalid PoS values to `Autre`, adds a NOT NULL column default, adds a CHECK constraint restricting `part_of_speech` to the 10 allowed French values | 1 |
 | [`flath-app/sql/phase2_rbac.sql`](flath-app/sql/phase2_rbac.sql) | Creates `user_roles` table, adds `is_admin()` helper function, enables RLS on `words_dim` with owner-or-admin policies, seeds the project owner as admin | 2 |
+| [`flath-app/sql/add_mistake_count.sql`](flath-app/sql/add_mistake_count.sql) | Adds and backfills the per-word forgotten-attempt count used by Mistake review | Before using Mistake review |
 
 Before running `phase2_pos.sql`, check what would change:
 
@@ -129,6 +130,13 @@ This prints the current PoS distribution and lists any rows that would be rewrit
 - Heat is now a running per-word score instead of an average of recent button actions: Show more `+5`, Show less `-5`, favourite `+30`, and archive `-30`. Existing scores are preserved; updates use the RLS-scoped `adjust_word_heat` RPC in `flath-app/sql/add_word_heat_rpc.sql`.
 - Generated theme packs remain available, but pack-type labels such as “Theme Pack”, “Smart”, and “Static” are no longer shown. Practice selection describes ranking simply as “priority”.
 - The revealed flashcard’s bottom controls use a narrow-screen layout that keeps the favourite and archive buttons evenly inset.
+
+### Mistake review (December 2026)
+
+- Replaced “Repair Mistakes” with **Recent**, **Medium**, and **Old** sets. Recent contains words whose latest mistake was within seven days; older words are sorted by latest mistake, with the newest quarter in Medium and the rest in Old. Equal timestamps use Greek alphabetical order.
+- Medium and Old sessions select 10, 25, or 50 words using weighted sampling without replacement. Weights favor common words, higher heat (2×), more recorded mistakes, and lower average success across production and recognition.
+- Session-start filters can exclude words with an all-time average success above 75% and/or words reviewed in the last 24 hours. Both are enabled by default.
+- Requires `flath-app/sql/add_mistake_count.sql`, which adds and backfills the per-word mistake count; aggregate updates keep it current.
 
 ### Phase 3.6.2 — Progress UI polish (June 2026)
 
