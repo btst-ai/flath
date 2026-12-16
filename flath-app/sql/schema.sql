@@ -473,6 +473,57 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.streak_dates(INT, TEXT) TO authenticated;
 
+-- Atomically applies a Practice card interaction to the user's current heat.
+-- Existing interest_score values remain the starting values; this is a running
+-- score, not a value recomputed from attempts_history.
+CREATE OR REPLACE FUNCTION public.adjust_word_heat(
+  p_word_id UUID,
+  p_interaction TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_user_id UUID := auth.uid();
+  v_delta   INT;
+  v_updated_word_id UUID;
+BEGIN
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'adjust_word_heat: not authenticated';
+  END IF;
+
+  v_delta := CASE p_interaction
+    WHEN 'fav' THEN 30
+    WHEN 'up' THEN 5
+    WHEN 'down' THEN -5
+    WHEN 'archive' THEN -30
+    ELSE NULL
+  END;
+
+  IF v_delta IS NULL THEN
+    RAISE EXCEPTION 'adjust_word_heat: invalid interaction';
+  END IF;
+
+  UPDATE public.user_word_settings
+  SET interest_score = interest_score + v_delta,
+      is_fav = is_fav OR p_interaction = 'fav',
+      is_archived = is_archived OR p_interaction = 'archive'
+  WHERE user_id = v_user_id
+    AND word_id = p_word_id
+  RETURNING word_id INTO v_updated_word_id;
+
+  IF v_updated_word_id IS NULL THEN
+    RAISE EXCEPTION 'adjust_word_heat: word settings not found';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.adjust_word_heat(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.adjust_word_heat(UUID, TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.adjust_word_heat(UUID, TEXT) TO authenticated;
+
 
 -- ============================================================================
 -- END OF BASELINE

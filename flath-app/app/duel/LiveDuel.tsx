@@ -20,6 +20,7 @@ export function LiveDuel({ state, dispatch, onEndSession }: Props) {
   const config = state.config;
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isEditing, setIsEditing] = useState(false);
+  const [claimSecondsRemaining, setClaimSecondsRemaining] = useState<number | null>(null);
 
   // Session timer.
   useEffect(() => {
@@ -42,6 +43,37 @@ export function LiveDuel({ state, dispatch, onEndSession }: Props) {
     return () => clearTimeout(id);
   }, [round?.phase, round?.countdown, dispatch, round]);
 
+  useEffect(() => {
+    if (
+      !round ||
+      round.phase !== "idle_claim" ||
+      round.claimDeadlineAt === null ||
+      (round.p1Claim === null) === (round.p2Claim === null)
+    ) {
+      setClaimSecondsRemaining(null);
+      return;
+    }
+
+    let timeoutDispatched = false;
+    const tick = () => {
+      const now = performance.now();
+      setClaimSecondsRemaining(Math.max(0, Math.ceil((round.claimDeadlineAt! - now) / 1000)));
+      if (!timeoutDispatched && now >= round.claimDeadlineAt!) {
+        timeoutDispatched = true;
+        dispatch({
+          type: "CLAIM_TIMEOUT",
+          cardIndex: round.cardIndex,
+          deadlineAt: round.claimDeadlineAt!,
+          now,
+        });
+      }
+    };
+
+    const id = setInterval(tick, 100);
+    tick();
+    return () => clearInterval(id);
+  }, [round, dispatch]);
+
   const scores = currentScores(state);
   const p1Roast = useMemo(() => roastFor(scores.p1), [scores.p1]);
   const p2Roast = useMemo(() => roastFor(scores.p2), [scores.p2]);
@@ -54,6 +86,11 @@ export function LiveDuel({ state, dispatch, onEndSession }: Props) {
   const isRec = round.card.track === "rec";
   const promptText = isRec ? round.card.words_dim.greek_text : round.card.words_dim.french_text;
   const translationText = isRec ? round.card.words_dim.french_text : round.card.words_dim.greek_text;
+  const waitingFor = round.p1Claim !== null ? config.p2.displayName : config.p1.displayName;
+  const awaitingSecondClaim =
+    round.phase === "idle_claim" &&
+    round.claimDeadlineAt !== null &&
+    ((round.p1Claim === null) !== (round.p2Claim === null));
 
   const fmtTime = (s: number) => `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
 
@@ -239,7 +276,12 @@ export function LiveDuel({ state, dispatch, onEndSession }: Props) {
 
       {/* Cue line */}
       <div className="mt-4 min-h-[3rem] flex items-center justify-center text-center px-4">
-        {round.phase === "countdown" ? (
+        {awaitingSecondClaim ? (
+          <div className="text-gray-700 font-semibold" aria-live="polite">
+            Waiting for {waitingFor} — automatic “No Idea” in{" "}
+            <span className="font-mono text-lg">{claimSecondsRemaining ?? 10}s</span>
+          </div>
+        ) : round.phase === "countdown" ? (
           <div className="text-6xl font-extrabold text-gray-800 font-mono">
             {round.countdown ?? "→"}
           </div>

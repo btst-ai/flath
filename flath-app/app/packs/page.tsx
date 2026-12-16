@@ -118,7 +118,7 @@ export default function PacksPage() {
 
     const autoPacks = Array.from(themes).filter(Boolean).sort().map(theme => ({
       id: `auto-theme-${encodeURIComponent(theme)}`,
-      name: `${theme} (Theme Pack)`,
+      name: theme,
       is_smart: true,
       is_auto: true,
       filter_criteria: { theme, sort: 'interest_desc', favOnly: false, pos: '', excludedIds: [] },
@@ -393,7 +393,7 @@ export default function PacksPage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Word Packs</h1>
-            <p className="mt-2 text-gray-500">Manage static and smart flashcard packs.</p>
+            <p className="mt-2 text-gray-500">Manage your word packs and themes.</p>
           </div>
           <div className="flex gap-4">
             <button
@@ -707,9 +707,6 @@ export default function PacksPage() {
                       </div>
                     )}
                     <div className="flex gap-2 items-center mt-1">
-                      <span className="text-[10px] px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full font-bold uppercase tracking-wider">
-                        {pack.is_smart ? "Smart" : "Static"}
-                      </span>
                       {pack.is_fav && <Star className="w-3 h-3 text-yellow-500" fill="currentColor" />}
                     </div>
                   </div>

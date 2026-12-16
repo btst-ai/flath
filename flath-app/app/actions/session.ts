@@ -5,13 +5,12 @@ type AttemptRow = {
   word_id: string;
   mode: "prod" | "rec";
   outcome: "know" | "meh" | "forgot";
-  interest_interaction: "fav" | "up" | "down" | "archive" | "none";
   ts: string;
 };
 
 /**
  * Recompute `user_word_settings` aggregates (avg_success_rate_prod/rec,
- * interest_score, review_count, last_reviewed) for a user across a set of
+ * review_count, last_reviewed) for a user across a set of
  * word ids, based on the full `attempts_history` for those words.
  *
  * Shared between solo Practice and the Duel feature. The caller injects the
@@ -77,21 +76,6 @@ export async function recomputeUserWordSettings(
     let recAttempts = 0;
     let recScore = 0;
 
-    // Moving average of the last 10 non-'none' interactions for interest score.
-    const interestInteractions = history.filter(h => h.interest_interaction !== 'none').slice(-10);
-    let interestScore = 0;
-
-    if (interestInteractions.length > 0) {
-      let sum = 0;
-      for (const h of interestInteractions) {
-        if (h.interest_interaction === 'fav') sum += 30;
-        else if (h.interest_interaction === 'up') sum += 5;
-        else if (h.interest_interaction === 'down') sum -= 5;
-        else if (h.interest_interaction === 'archive') sum -= 30;
-      }
-      interestScore = Math.round(sum / interestInteractions.length);
-    }
-
     for (const h of history) {
       const weight = h.outcome === 'know' ? 1.0 : (h.outcome === 'meh' ? 0.3 : 0.0);
       if (h.mode === 'prod') {
@@ -116,7 +100,6 @@ export async function recomputeUserWordSettings(
       word_id: wId,
       avg_success_rate_prod: avgProd,
       avg_success_rate_rec: avgRec,
-      interest_score: interestScore,
       review_count: reviewCount,
       last_reviewed: now,
       last_correct_at: lastCorrect,
@@ -238,7 +221,8 @@ export async function markWordAsMistake(
 }
 
 export async function submitSessionAttempts(userId: string, attempts: any[]) {
-  // 1. Insert attempts
+  // Insert the attempt rows. Heat is applied immediately by the card-button
+  // action and is intentionally not recomputed from this history.
   const historyInserts = attempts.map(a => ({
     user_id: userId,
     word_id: a.word_id,

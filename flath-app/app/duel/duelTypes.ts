@@ -43,6 +43,7 @@ export interface RoundState {
   p2Claim: Claim | null;
   p1ClaimAt: number | null;       // performance.now() timestamp
   p2ClaimAt: number | null;
+  claimDeadlineAt: number | null;
   winner: PlayerId | null;        // null = tied below I-Know (no bonus)
   p1Grade: Grade | null;          // P1 self-grades via Z/X/C
   p2Grade: Grade | null;          // P2 self-grades via B/N/M

@@ -18,6 +18,7 @@ import { resolveWinner, scoreRound } from "./duelScoring";
 export type DuelAction =
   | { type: "START"; config: DuelConfig; queue: SessionWord[]; now: number; nowIso: string }
   | { type: "CLAIM"; player: PlayerId; claim: Claim; now: number }
+  | { type: "CLAIM_TIMEOUT"; cardIndex: number; deadlineAt: number; now: number }
   | { type: "REVEAL" }
   | { type: "GRADE"; player: PlayerId; grade: Grade }
   | { type: "REQUEST_NEXT" }
@@ -38,6 +39,7 @@ function makeRound(queue: SessionWord[], cardIndex: number): RoundState {
     p2Claim: null,
     p1ClaimAt: null,
     p2ClaimAt: null,
+    claimDeadlineAt: null,
     winner: null,
     p1Grade: null,
     p2Grade: null,
@@ -66,6 +68,25 @@ function cumScores(history: FinalizedRound[]): { p1: number; p2: number } {
   return { p1: last.p1CumScore, p2: last.p2CumScore };
 }
 
+function autoClaimNoIdea(round: RoundState): RoundState {
+  const updated = { ...round, claimDeadlineAt: null };
+  if (updated.p1Claim === null) {
+    updated.p1Claim = "forgot";
+    updated.p1ClaimAt = round.claimDeadlineAt;
+  } else {
+    updated.p2Claim = "forgot";
+    updated.p2ClaimAt = round.claimDeadlineAt;
+  }
+  updated.winner = resolveWinner(
+    updated.p1Claim!,
+    updated.p2Claim!,
+    updated.p1ClaimAt!,
+    updated.p2ClaimAt!,
+  );
+  updated.phase = "await_reveal";
+  return updated;
+}
+
 // ---------------------------------------------------------------------------
 // Reducer
 // ---------------------------------------------------------------------------
@@ -89,6 +110,16 @@ export function duelReducer(state: DuelState, action: DuelAction): DuelState {
     case "CLAIM": {
       if (state.stage !== "playing" || !state.round) return state;
       if (state.round.phase !== "idle_claim") return state;
+      if (action.player === "p1" ? state.round.p1Claim !== null : state.round.p2Claim !== null) return state;
+
+      const hasOneClaim = (state.round.p1Claim === null) !== (state.round.p2Claim === null);
+      if (
+        hasOneClaim &&
+        state.round.claimDeadlineAt !== null &&
+        action.now >= state.round.claimDeadlineAt
+      ) {
+        return { ...state, round: autoClaimNoIdea(state.round) };
+      }
 
       const round = { ...state.round };
       if (action.player === "p1") {
@@ -99,6 +130,12 @@ export function duelReducer(state: DuelState, action: DuelAction): DuelState {
         round.p2ClaimAt = action.now;
       }
 
+      if (round.p1ClaimAt !== null && round.p2ClaimAt !== null) {
+        round.claimDeadlineAt = null;
+      } else {
+        round.claimDeadlineAt = action.now + 10_000;
+      }
+
       // Both claimed? Resolve winner and advance.
       if (round.p1Claim && round.p2Claim && round.p1ClaimAt !== null && round.p2ClaimAt !== null) {
         round.winner = resolveWinner(round.p1Claim, round.p2Claim, round.p1ClaimAt, round.p2ClaimAt);
@@ -106,6 +143,15 @@ export function duelReducer(state: DuelState, action: DuelAction): DuelState {
       }
 
       return { ...state, round };
+    }
+
+    case "CLAIM_TIMEOUT": {
+      if (state.stage !== "playing" || !state.round) return state;
+      if (state.round.phase !== "idle_claim") return state;
+      if (state.round.cardIndex !== action.cardIndex) return state;
+      if (state.round.claimDeadlineAt !== action.deadlineAt || action.now < action.deadlineAt) return state;
+      if ((state.round.p1Claim === null) === (state.round.p2Claim === null)) return state;
+      return { ...state, round: autoClaimNoIdea(state.round) };
     }
 
     case "REVEAL": {

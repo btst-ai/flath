@@ -67,7 +67,7 @@ export function DuelLobby({ p1UserId, initialConfig, onStart, onCancel }: Props)
       }
       const autoPacks = Array.from(themes).filter(Boolean).sort().map(theme => ({
         id: `auto-theme-${encodeURIComponent(theme)}`,
-        name: `${theme} (Theme Pack)`,
+        name: theme,
         is_smart: true,
       }));
 
@@ -347,7 +347,6 @@ export function DuelLobby({ p1UserId, initialConfig, onStart, onCancel }: Props)
                     className={`w-full flex items-center justify-between p-3 border rounded-xl text-left transition ${packId === p.id ? "bg-blue-50 border-blue-300" : "bg-white border-gray-200"}`}
                   >
                     <span className="font-semibold text-gray-800">{p.name}</span>
-                    <span className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded-full font-medium">{p.is_smart ? "Smart" : "Static"}</span>
                   </button>
                 ))}
               </div>

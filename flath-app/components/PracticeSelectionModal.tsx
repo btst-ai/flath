@@ -44,7 +44,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
 
         const autoPacks = Array.from(themes).filter(Boolean).sort().map(theme => ({
           id: `auto-theme-${encodeURIComponent(theme)}`,
-          name: `${theme} (Theme Pack)`,
+          name: theme,
           is_smart: true,
           is_auto: true
         }));
@@ -129,7 +129,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                 </div>
               </div>
               <p className="text-sm text-green-600/80 mb-3">
-                Top {smartLimit} words selected by your priority rules (Heat › Success › Frequency).
+                Top {smartLimit} words selected by priority.
               </p>
               <button
                 onClick={() => router.push(`/practice?mode=smart&limit=${smartLimit}&exclude_successful=${excludeSuccessful ? "1" : "0"}&exclude_today=${excludeReviewedToday ? "1" : "0"}`)}
@@ -162,7 +162,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                 </div>
               </div>
               <p className="text-sm text-orange-600/80 mb-3">
-                Review words marked 'forgot' in the last 7 days that haven't been reviewed today (ordered by mistake count, then by Heat › Success › Frequency).
+                Review words marked 'forgot' in the last 7 days that haven't been reviewed today.
               </p>
               <button
                 onClick={() => router.push(`/practice?mode=mistakes&limit=${mistakesLimit}&exclude_successful=${excludeSuccessful ? "1" : "0"}&exclude_today=${excludeReviewedToday ? "1" : "0"}`)}
@@ -244,13 +244,13 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                   <option value="">Select a word pack...</option>
                   {packs.map(pack => (
                     <option key={pack.id} value={pack.id}>
-                      {pack.name} {pack.is_smart ? "(Smart)" : "(Static)"}
+                      {pack.name}
                     </option>
                   ))}
                 </select>
               )}
               <p className="text-sm text-blue-600/80 mt-3 mb-3">
-                {packLimit} words from your selected pack (ordered by priority: Heat › Success › Frequency).
+                {packLimit} words from your selected pack, in priority order.
               </p>
               <button
                 onClick={() => {

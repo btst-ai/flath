@@ -5,9 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { motion } from "framer-motion";
 import { Check, X, HelpCircle, StopCircle, Star, Archive, Edit2, Copy, Search, BookOpen, SkipForward } from "lucide-react";
+import { toast } from "sonner";
 import { submitSessionAttempts, getLastAttemptOutcomes, getModalityFailureCounts } from "@/app/actions/session";
 import { EditWordModal, getDifficultyFromRank } from "@/components/EditWordModal";
 import { InSessionVaultDrawer } from "@/components/InSessionVaultDrawer";
+import { interestScoreDelta } from "@/lib/interestScore";
 import {
   fetchUserWords,
   getMistakesForRepair,
@@ -60,6 +62,7 @@ function PracticeSession() {
   const displayWordRef = useRef<SessionWord | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [currentInterestToggle, setCurrentInterestToggle] = useState<string>("none");
+  const [isUpdatingInterest, setIsUpdatingInterest] = useState(false);
   const [editingWord, setEditingWord] = useState<any | null>(null);
   const [skippedCards, setSkippedCards] = useState<Set<string>>(new Set());
   const [isReviewingSkippedCard, setIsReviewingSkippedCard] = useState(false);
@@ -96,6 +99,7 @@ function PracticeSession() {
   // slices and duplicate attempts_history inserts. True while a flush is in
   // flight; reset to false in the .finally() handler and at session reset points.
   const isFlushingRef = useRef(false);
+  const isUpdatingInterestRef = useRef(false);
 
   // Ref mirror of the attempts state so handleEndSession (called from setTimeout
   // callbacks) always sees the complete list — setAttempts is async and the
@@ -154,29 +158,45 @@ function PracticeSession() {
 
   const handleInterest = async (e: React.MouseEvent, interaction: "fav" | "up" | "down" | "archive") => {
     e.stopPropagation();
-    if (queue.length === 0 || !userId) return;
+    if (queue.length === 0 || !userId || isUpdatingInterestRef.current) return;
     if (isLocked) return;
 
-    setCurrentInterestToggle(interaction);
     const currentWord = queue[0];
+    const previousToggle = currentInterestToggle;
+    isUpdatingInterestRef.current = true;
+    setIsUpdatingInterest(true);
+    setCurrentInterestToggle(interaction);
 
-    let updatePayload: any = {};
-    if (interaction === "fav") updatePayload.is_fav = true;
-    if (interaction === "archive") updatePayload.is_archived = true;
+    try {
+      const { error } = await supabase.rpc("adjust_word_heat", {
+        p_word_id: currentWord.word_id,
+        p_interaction: interaction,
+      });
+      if (error) throw error;
 
-    if (Object.keys(updatePayload).length > 0) {
-      await supabase.from("user_word_settings").update(updatePayload)
-        .eq("user_id", userId).eq("word_id", currentWord.word_id);
-    }
+      const delta = interestScoreDelta(interaction);
+      const applyInteraction = (word: SessionWord): SessionWord => word.word_id !== currentWord.word_id
+        ? word
+        : {
+            ...word,
+            interest_score: word.interest_score + delta,
+            ...(interaction === "fav" ? { is_fav: true } : {}),
+            ...(interaction === "archive" ? { is_archived: true } : {}),
+          };
+      setQueue(prev => prev.map(applyInteraction));
+      setSessionWords(prev => prev.map(applyInteraction));
 
-    if (interaction === "down") {
-      // "Show less": Mark as skipped, but force review first
-      setIsReviewingSkippedCard(true);
-      // Keep the card flipped status as is to show the answer
-      // User must now click know/meh/forgot to record response, then it will be skipped
-    } else if (interaction === "up") {
-      // "Show more" (Boost): just update interest toggle, no action needed
-      // Boost behavior is preserved - card goes to back of queue with higher priority
+      if (interaction === "down") {
+        // "Show less": Mark as skipped, but force review first.
+        setIsReviewingSkippedCard(true);
+      }
+    } catch (error) {
+      console.error("[practice] failed to update word heat", error);
+      setCurrentInterestToggle(previousToggle);
+      toast.error("Failed to update word heat");
+    } finally {
+      isUpdatingInterestRef.current = false;
+      setIsUpdatingInterest(false);
     }
   };
 
@@ -282,6 +302,7 @@ function PracticeSession() {
 
   const handleAction = async (outcome: "know" | "meh" | "forgot") => {
     if (queue.length === 0) return;
+    if (isUpdatingInterestRef.current) return;
     if (isLocked) return;
     const currentWord = queue[0];
 
@@ -866,42 +887,46 @@ function PracticeSession() {
               </div>
               
               {/* Interest Buttons */}
-              <div className="absolute bottom-8 left-6 right-6 md:left-8 md:right-8 flex justify-between items-center gap-2">
+              <div className="absolute bottom-8 left-6 right-6 md:left-8 md:right-8 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
                 <button
                   onClick={(e) => handleInterest(e, "fav")}
-                  className={`p-3 rounded-full transition-colors ${currentInterestToggle === "fav" ? "bg-yellow-500/20 text-yellow-400" : "bg-gray-800 text-gray-400 hover:text-yellow-400 hover:bg-gray-700"}`}
+                  disabled={isUpdatingInterest}
+                  className={`p-2 md:p-3 rounded-full transition-colors ${currentInterestToggle === "fav" ? "bg-yellow-500/20 text-yellow-400" : "bg-gray-800 text-gray-400 hover:text-yellow-400 hover:bg-gray-700"}`}
                   title="Favorite"
                   aria-label="Mark as favourite"
                 >
                   <Star className="w-5 h-5" fill={currentInterestToggle === "fav" ? "currentColor" : "none"} />
                 </button>
-                <div className="flex gap-2">
+                <div className="flex min-w-0 justify-center items-center gap-1">
                   <button
                     onClick={(e) => handleInterest(e, "down")}
-                    className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${isReviewingSkippedCard ? "bg-red-500/20 text-red-400" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
+                    disabled={isUpdatingInterest}
+                    className={`min-w-0 px-2 md:px-4 py-2 rounded-full text-xs sm:text-sm font-bold leading-tight transition-colors ${isReviewingSkippedCard ? "bg-red-500/20 text-red-400" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
                     title="Review once and skip from remaining loops"
                     aria-label="Show this word less often"
                   >
                     Show less
                   </button>
                   <div
-                    className="px-4 py-2 rounded-full text-sm font-bold bg-gray-800 text-gray-400 flex items-center justify-center cursor-default"
+                    className="px-2 md:px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-gray-800 text-gray-400 flex items-center justify-center cursor-default"
                     title="Interest score (Heat)"
                   >
                     🔥 {Math.round(queue[0]?.interest_score || 0)}
                   </div>
                   <button
                     onClick={(e) => handleInterest(e, "up")}
-                    className={`px-4 py-2 rounded-full text-sm font-bold transition-colors ${currentInterestToggle === "up" ? "bg-green-500/20 text-green-400" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
+                    disabled={isUpdatingInterest}
+                    className={`min-w-0 px-2 md:px-4 py-2 rounded-full text-xs sm:text-sm font-bold leading-tight transition-colors ${currentInterestToggle === "up" ? "bg-green-500/20 text-green-400" : "bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
                     aria-label="Show this word more often"
                   >
                     Show more
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-1">
                   <button
                     onClick={handleSkip}
-                    className="p-3 rounded-full transition-colors bg-gray-800 text-gray-400 hover:text-blue-400 hover:bg-gray-700"
+                    disabled={isUpdatingInterest}
+                    className="p-2 md:p-3 rounded-full transition-colors bg-gray-800 text-gray-400 hover:text-blue-400 hover:bg-gray-700"
                     title="Skip — defer to next pass"
                     aria-label="Skip word to next pass"
                   >
@@ -909,7 +934,8 @@ function PracticeSession() {
                   </button>
                   <button
                     onClick={(e) => handleInterest(e, "archive")}
-                    className={`p-3 rounded-full transition-colors ${currentInterestToggle === "archive" ? "bg-red-500/20 text-red-500" : "bg-gray-800 text-gray-400 hover:text-red-500 hover:bg-gray-700"}`}
+                    disabled={isUpdatingInterest}
+                    className={`p-2 md:p-3 rounded-full transition-colors ${currentInterestToggle === "archive" ? "bg-red-500/20 text-red-500" : "bg-gray-800 text-gray-400 hover:text-red-500 hover:bg-gray-700"}`}
                     title="Archive"
                     aria-label="Archive word"
                   >
@@ -926,7 +952,7 @@ function PracticeSession() {
         <div className={`flex-[3] md:flex-none md:mt-12 flex items-center justify-center gap-4 transition-all duration-300 ${showIterationSplash || !flipped ? 'opacity-0 pointer-events-none' : isLocked ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
           <button
             onClick={(e) => { e.stopPropagation(); handleAction("forgot"); }}
-            disabled={isLocked}
+            disabled={isLocked || isUpdatingInterest}
             className="flex flex-col items-center justify-center w-24 h-24 rounded-full bg-red-100 text-red-600 hover:bg-red-200 transition shadow-sm"
           >
             <X className="w-8 h-8 mb-1" />
@@ -935,7 +961,7 @@ function PracticeSession() {
 
           <button
             onClick={(e) => { e.stopPropagation(); handleAction("meh"); }}
-            disabled={isLocked}
+            disabled={isLocked || isUpdatingInterest}
             className="flex flex-col items-center justify-center w-24 h-24 rounded-full bg-yellow-100 text-yellow-600 hover:bg-yellow-200 transition shadow-sm"
           >
             <HelpCircle className="w-8 h-8 mb-1" />
@@ -944,7 +970,7 @@ function PracticeSession() {
 
           <button
             onClick={(e) => { e.stopPropagation(); handleAction("know"); }}
-            disabled={isLocked}
+            disabled={isLocked || isUpdatingInterest}
             className="flex flex-col items-center justify-center w-24 h-24 rounded-full bg-green-100 text-green-600 hover:bg-green-200 transition shadow-sm"
           >
             <Check className="w-8 h-8 mb-1" />
