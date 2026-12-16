@@ -11,9 +11,15 @@ import { EditWordModal, getDifficultyFromRank } from "@/components/EditWordModal
 import { InSessionVaultDrawer } from "@/components/InSessionVaultDrawer";
 import { interestScoreDelta } from "@/lib/interestScore";
 import {
+  filterSuccessfulWords,
+  filterWordsReviewedInLast24Hours,
+  isMistakeReviewSet,
+  sampleMistakeReviewWords,
+  type MistakeReviewSet,
+} from "@/lib/mistakeReview";
+import {
   fetchUserWords,
-  getMistakesForRepair,
-  filterMasteredWords,
+  getMistakeReviewWords,
   sortSoloPriority,
   randomShuffle,
   assignTracks,
@@ -28,6 +34,10 @@ function PracticeSession() {
   const packId = searchParams.get("pack_id");
   const wordIdsParam = searchParams.get("word_ids");
   const mode = searchParams.get("mode");
+  const mistakeSetParam = searchParams.get("mistake_set");
+  const mistakeReviewSet: MistakeReviewSet = isMistakeReviewSet(mistakeSetParam)
+    ? mistakeSetParam
+    : "recent";
   const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "25", 10)));
   const preserveOrder =
     searchParams.get("preserve_order") === "1" ||
@@ -206,7 +216,17 @@ function PracticeSession() {
 
     let words;
     if (mode === "mistakes") {
-      words = await getMistakesForRepair(userId, limit);
+      try {
+        words = await getMistakeReviewWords(userId, mistakeReviewSet);
+      } catch (error) {
+        console.error("[practice] failed to load mistake review words", error);
+        toast.error("Failed to load mistake review words");
+        setQueue([]);
+        setSessionWords([]);
+        setTotalSessionSize(0);
+        setIsLoading(false);
+        return;
+      }
     } else {
       const idsFromParam = wordIdsParam ? wordIdsParam.split(",").filter(Boolean) : [];
       words = await fetchUserWords(
@@ -219,16 +239,12 @@ function PracticeSession() {
     // Apply exclude_successful filter if enabled (all modes)
     let filteredWords = words;
     if (excludeSuccessful) {
-      filteredWords = await filterMasteredWords(userId, words);
+      filteredWords = filterSuccessfulWords(filteredWords);
     }
 
-    // Apply exclude_today filter (current calendar date)
+    // Apply the optional rolling 24-hour exclusion.
     if (excludeReviewedToday) {
-      const today = new Date().toDateString();
-      filteredWords = filteredWords.filter(w => {
-        if (!w.last_reviewed) return true;
-        return new Date(w.last_reviewed).toDateString() !== today;
-      });
+      filteredWords = filterWordsReviewedInLast24Hours(filteredWords);
     }
 
     let ordered: UserSetting[];
@@ -241,6 +257,10 @@ function PracticeSession() {
     } else if (mode === "random") {
       ordered = randomShuffle(filteredWords);
     } else if (mode === "smart") {
+      ordered = sortSoloPriority(filteredWords);
+    } else if (mode === "mistakes" && mistakeReviewSet !== "recent") {
+      ordered = sampleMistakeReviewWords(filteredWords, limit);
+    } else if (mode === "mistakes") {
       ordered = sortSoloPriority(filteredWords);
     } else {
       ordered = sortSoloPriority(filteredWords);
@@ -266,7 +286,7 @@ function PracticeSession() {
     attemptsRef.current = [];
     setAttempts([]);
     setIsLoading(false);
-  }, [userId, packId, wordIdsParam, mode, limit, preserveOrder, excludeSuccessful, excludeReviewedToday]);
+  }, [userId, packId, wordIdsParam, mode, mistakeReviewSet, limit, preserveOrder, excludeSuccessful, excludeReviewedToday]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data, error }) => {

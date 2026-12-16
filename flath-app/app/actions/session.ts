@@ -10,7 +10,7 @@ type AttemptRow = {
 
 /**
  * Recompute `user_word_settings` aggregates (avg_success_rate_prod/rec,
- * review_count, last_reviewed) for a user across a set of
+ * review_count, mistake_count, last_reviewed) for a user across a set of
  * word ids, based on the full `attempts_history` for those words.
  *
  * Shared between solo Practice and the Duel feature. The caller injects the
@@ -75,9 +75,11 @@ export async function recomputeUserWordSettings(
     let prodScore = 0;
     let recAttempts = 0;
     let recScore = 0;
+    let mistakeCount = 0;
 
     for (const h of history) {
       const weight = h.outcome === 'know' ? 1.0 : (h.outcome === 'meh' ? 0.3 : 0.0);
+      if (h.outcome === "forgot") mistakeCount++;
       if (h.mode === 'prod') {
         prodAttempts++;
         prodScore += weight;
@@ -101,6 +103,7 @@ export async function recomputeUserWordSettings(
       avg_success_rate_prod: avgProd,
       avg_success_rate_rec: avgRec,
       review_count: reviewCount,
+      mistake_count: mistakeCount,
       last_reviewed: now,
       last_correct_at: lastCorrect,
       last_mistake_at: lastMistake,

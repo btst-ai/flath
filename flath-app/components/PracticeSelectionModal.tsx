@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { X, Play, Shuffle, AlertCircle } from "lucide-react";
+import type { MistakeReviewSet } from "@/lib/mistakeReview";
 
 const SESSION_SIZES = [10, 25, 50] as const;
 type SessionSize = typeof SESSION_SIZES[number];
@@ -20,6 +21,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
   const [randomLimit, setRandomLimit] = useState<SessionSize>(25);
   const [packLimit, setPackLimit] = useState<SessionSize>(25);
   const [mistakesLimit, setMistakesLimit] = useState<SessionSize>(25);
+  const [mistakeReviewSet, setMistakeReviewSet] = useState<MistakeReviewSet>("recent");
   const [selectedPackId, setSelectedPackId] = useState<string | null>(null);
   const [excludeSuccessful, setExcludeSuccessful] = useState(true);
   const [excludeReviewedToday, setExcludeReviewedToday] = useState(true);
@@ -90,7 +92,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                 className="w-4 h-4 rounded border-gray-300 text-gray-600 cursor-pointer"
               />
               <label htmlFor="exclude-successful" className="text-sm font-medium text-gray-700 cursor-pointer">
-                Exclude successful (&gt;75% in last 7 days)
+                Exclude successful (&gt;75% average prod/rec)
               </label>
             </div>
             <div className="flex items-center gap-3">
@@ -102,7 +104,7 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                 className="w-4 h-4 rounded border-gray-300 text-gray-600 cursor-pointer"
               />
               <label htmlFor="exclude-reviewed-today" className="text-sm font-medium text-gray-700 cursor-pointer">
-                Exclude words reviewed today
+                Exclude words reviewed in the last 24 hours
               </label>
             </div>
           </div>
@@ -140,14 +142,14 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
             </div>
           </div>
 
-          {/* Mistakes Repair */}
+          {/* Mistake review */}
           <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Mistakes Repair</h3>
+            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Mistake review</h3>
             <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2 font-bold text-orange-700">
                   <AlertCircle className="w-4 h-4" />
-                  Repair Mistakes
+                  Mistake review
                 </div>
                 <div className="flex gap-1">
                   {SESSION_SIZES.map(n => (
@@ -162,10 +164,31 @@ export function PracticeSelectionModal({ isOpen, onClose, userId }: PracticeSele
                 </div>
               </div>
               <p className="text-sm text-orange-600/80 mb-3">
-                Review words marked 'forgot' in the last 7 days that haven't been reviewed today.
+                {mistakeReviewSet === "recent"
+                  ? "Words whose latest mistake was in the last 7 days."
+                  : mistakeReviewSet === "medium"
+                    ? "The more recent quarter of older mistakes."
+                    : "The remaining older mistakes."}
               </p>
+              <div className="flex gap-2 mb-3" role="group" aria-label="Mistake review set">
+                {(["recent", "medium", "old"] as const).map((reviewSet) => (
+                  <button
+                    key={reviewSet}
+                    type="button"
+                    aria-pressed={mistakeReviewSet === reviewSet}
+                    onClick={() => setMistakeReviewSet(reviewSet)}
+                    className={`flex-1 py-1.5 rounded-lg text-sm font-semibold border transition ${
+                      mistakeReviewSet === reviewSet
+                        ? "bg-orange-600 text-white border-orange-600"
+                        : "bg-white text-orange-700 border-orange-300 hover:border-orange-500"
+                    }`}
+                  >
+                    {reviewSet[0].toUpperCase() + reviewSet.slice(1)}
+                  </button>
+                ))}
+              </div>
               <button
-                onClick={() => router.push(`/practice?mode=mistakes&limit=${mistakesLimit}&exclude_successful=${excludeSuccessful ? "1" : "0"}&exclude_today=${excludeReviewedToday ? "1" : "0"}`)}
+                onClick={() => router.push(`/practice?mode=mistakes&mistake_set=${mistakeReviewSet}&limit=${mistakesLimit}&exclude_successful=${excludeSuccessful ? "1" : "0"}&exclude_today=${excludeReviewedToday ? "1" : "0"}`)}
                 className="w-full py-2 bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold rounded-lg transition"
               >
                 Start

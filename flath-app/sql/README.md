@@ -15,6 +15,7 @@ There is no Supabase CLI, no migration runner, and no automated deployment pipel
 | `phase2_pos.sql` | Migration | Backfills and enforces the `part_of_speech` CHECK constraint on `words_dim`. |
 | `add_added_at.sql` | Migration | Adds `added_at TIMESTAMPTZ` to `user_word_settings` for temporal filtering; backfills from `attempts_history`. |
 | `add_last_correct_mistake.sql` | Migration | Adds `last_correct_at` and `last_mistake_at` to `user_word_settings`; backfills from `attempts_history`. |
+| `add_mistake_count.sql` | Migration | Adds and backfills the per-word mistake count on `user_word_settings`. |
 | `add_word_heat_rpc.sql` | Migration | Adds the RLS-scoped RPC that applies card-button heat deltas atomically while preserving existing scores. |
 | `word_packs_rename_policy.sql` | Migration | Adds the `owner can update own pack` RLS policy on `word_packs` (enables pack rename). |
 | `lock_down_vocabulary.sql` | Migration | Drops the legacy `public.vocabulary` table that had a permissive public-access policy. |

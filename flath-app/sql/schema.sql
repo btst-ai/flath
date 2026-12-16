@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS public.user_word_settings (
   avg_success_rate_rec   NUMERIC,
   interest_score         INT         NOT NULL DEFAULT 0,
   review_count           INT         NOT NULL DEFAULT 0,
+  mistake_count          INT         NOT NULL DEFAULT 0,
   last_reviewed          TIMESTAMPTZ,
   last_correct_at        TIMESTAMPTZ,                    -- added by add_last_correct_mistake.sql
   last_mistake_at        TIMESTAMPTZ,                    -- added by add_last_correct_mistake.sql
