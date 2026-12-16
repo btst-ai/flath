@@ -123,6 +123,13 @@ This prints the current PoS distribution and lists any rows that would be rewrit
 
 ## Changelog
 
+### Phase 4 — Duel, packs, and heat (December 2026)
+
+- Duel claim rounds show a 10-second countdown after the first claim; an unanswered player is automatically recorded as “No Idea”.
+- Heat is now a running per-word score instead of an average of recent button actions: Show more `+5`, Show less `-5`, favourite `+30`, and archive `-30`. Existing scores are preserved; updates use the RLS-scoped `adjust_word_heat` RPC in `flath-app/sql/add_word_heat_rpc.sql`.
+- Generated theme packs remain available, but pack-type labels such as “Theme Pack”, “Smart”, and “Static” are no longer shown. Practice selection describes ranking simply as “priority”.
+- The revealed flashcard’s bottom controls use a narrow-screen layout that keeps the favourite and archive buttons evenly inset.
+
 ### Phase 3.6.2 — Progress UI polish (June 2026)
 
 **Charts**
